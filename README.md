@@ -25,5 +25,5 @@ The AWS and Jenkins files need an AWS account or a Jenkins server, so CI only li
 - [ops-evidence-stack](https://github.com/huzaifatariq-sahibops/ops-evidence-stack): a hardened Docker Compose stack with a GitHub Actions smoke test and an outage runbook
 - [linux-systems-labs](https://github.com/huzaifatariq-sahibops/linux-systems-labs): Linux and networking labs with my terminal output
 
-## How this repository was made
-I completed these labs while studying, on local VMs and on AWS (every cloud resource was deleted afterwards). The files here are cleaned-up, re-runnable versions organised with help from an AI assistant (Claude); the CI above checks that they work. No credentials, account IDs or personal data are stored here.
+## Notes
+I completed these labs on local VMs and on AWS; every cloud resource was deleted afterwards. The files here are cleaned-up, re-runnable versions, and the CI above checks that they work. No credentials, account IDs or personal data are stored here.
