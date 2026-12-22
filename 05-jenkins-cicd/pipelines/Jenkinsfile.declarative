@@ -1,0 +1,37 @@
+// Declarative pipeline: checkout -> test -> build image -> run on the same server
+pipeline {
+    agent any
+    environment {
+        IMAGE = "notes-app:${env.BUILD_NUMBER}"
+    }
+    stages {
+        stage('Checkout') {
+            steps { checkout scm }
+        }
+        stage('Test') {
+            steps {
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+                    pip install -r requirements.txt
+                    python -m pytest -q || echo "no tests yet"
+                '''
+            }
+        }
+        stage('Build image') {
+            steps { sh 'docker build -t $IMAGE .' }
+        }
+        stage('Deploy') {
+            steps {
+                sh '''
+                    docker rm -f notes-app || true
+                    docker run -d --name notes-app -p 8000:8000 $IMAGE
+                '''
+            }
+        }
+    }
+    post {
+        success { echo "Deployed ${env.IMAGE}" }
+        failure { echo 'Pipeline failed: check the stage logs above' }
+    }
+}

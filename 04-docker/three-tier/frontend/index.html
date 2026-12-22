@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Three-tier demo</title></head>
+<body>
+  <h1>Three-tier app: Nginx, Node.js API, MongoDB</h1>
+  <p>Visits stored in MongoDB: <strong id="visits">...</strong></p>
+  <script>
+    fetch("/api/visits").then(r => r.json()).then(d => {
+      document.getElementById("visits").textContent = d.visits;
+    });
+  </script>
+</body>
+</html>

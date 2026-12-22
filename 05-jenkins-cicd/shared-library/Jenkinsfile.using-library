@@ -1,0 +1,13 @@
+// The same pipeline in every repo shrinks to a few lines once the steps live in a shared library
+// (Manage Jenkins > System > Global Pipeline Libraries > name: devops-lib).
+@Library('devops-lib') _
+
+pipeline {
+    agent any
+    environment { TAG = "${env.BUILD_NUMBER}" }
+    stages {
+        stage('Build')  { steps { buildImage(repo: 'myuser/notes-app', tag: env.TAG) } }
+        stage('Push')   { steps { pushImage(repo: 'myuser/notes-app', tag: env.TAG, credentialsId: 'dockerhub') } }
+        stage('Deploy') { steps { deployContainer(name: 'notes-app', image: "myuser/notes-app:${env.TAG}", port: '8000:8000') } }
+    }
+}

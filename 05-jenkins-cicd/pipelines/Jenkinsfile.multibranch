@@ -1,0 +1,49 @@
+// Multibranch pipeline: each branch builds, and each branch deploys to its own environment
+// on its own agent. dev -> dev agent, staging -> staging agent, main -> production (with approval).
+def envFor(String branch) {
+    switch (branch) {
+        case 'main':    return [name: 'prod',    agent: 'prod-agent',    port: '80']
+        case 'staging': return [name: 'staging', agent: 'staging-agent', port: '8081']
+        default:        return [name: 'dev',     agent: 'dev-agent',     port: '8082']
+    }
+}
+
+pipeline {
+    agent none
+    environment {
+        REPO = 'myuser/three-tier'
+        TAG  = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+    }
+    stages {
+        stage('Build and push') {
+            agent { label 'docker' }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                        usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN')]) {
+                    sh '''
+                        docker build -t $REPO:$TAG .
+                        echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+                        docker push $REPO:$TAG
+                    '''
+                }
+            }
+        }
+        stage('Approve production') {
+            when { branch 'main' }
+            steps { input message: 'Deploy to production?' }
+        }
+        stage('Deploy') {
+            steps {
+                script {
+                    def target = envFor(env.BRANCH_NAME)
+                    node(target.agent) {
+                        sh """
+                            docker rm -f app-${target.name} || true
+                            docker run -d --name app-${target.name} -p ${target.port}:8080 ${env.REPO}:${env.TAG}
+                        """
+                    }
+                }
+            }
+        }
+    }
+}

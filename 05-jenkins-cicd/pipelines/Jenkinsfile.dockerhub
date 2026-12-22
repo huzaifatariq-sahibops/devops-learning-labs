@@ -1,0 +1,37 @@
+// Build a multi-stage image, push it to Docker Hub with a commit tag, deploy that exact tag.
+// Credentials live in Jenkins (Manage Jenkins > Credentials), never in the repo.
+pipeline {
+    agent any
+    environment {
+        REPO = 'myuser/notes-app'
+        TAG  = "${env.GIT_COMMIT?.take(7) ?: env.BUILD_NUMBER}"
+    }
+    stages {
+        stage('Build') {
+            steps { sh 'docker build -t $REPO:$TAG -t $REPO:latest .' }
+        }
+        stage('Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                        usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN')]) {
+                    sh '''
+                        echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+                        docker push $REPO:$TAG
+                        docker push $REPO:latest
+                    '''
+                }
+            }
+        }
+        stage('Deploy') {
+            steps {
+                sh '''
+                    docker rm -f notes-app || true
+                    docker run -d --name notes-app -p 8000:8000 $REPO:$TAG
+                '''
+            }
+        }
+    }
+    post {
+        always { sh 'docker logout || true' }
+    }
+}

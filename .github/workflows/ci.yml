@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck every script
+        run: find . -name '*.sh' -print0 | xargs -0 shellcheck
+      - name: Lint Dockerfiles
+        run: |
+          for f in $(find . -name 'Dockerfile*'); do
+            echo "hadolint $f"
+            docker run --rm -i hadolint/hadolint hadolint --ignore DL3008 --ignore DL3018 - < "$f"
+          done
+      - name: Validate JSON policies
+        run: for f in 03-aws/policies/*.json; do python3 -m json.tool "$f" > /dev/null && echo "ok $f"; done
+
+  linux-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log report on the sample logs
+        working-directory: 01-linux-administration
+        run: |
+          ./scripts/log-report.sh sample-logs/access.log sample-logs/auth.log | tee report.txt
+          grep -q "198.51.100.7 /api/orders 500" report.txt
+      - name: Backup and restore drill
+        run: ./01-linux-administration/scripts/backup-restore-drill.sh
+      - name: Links demo (soft link breaks, hard link survives)
+        run: ./01-linux-administration/scripts/links-demo.sh | tee links.txt && grep -q "soft link is broken" links.txt
+      - name: Onboard a team on the runner
+        run: |
+          sudo ./01-linux-administration/scripts/onboard-team.sh devops_team /srv/devops alice bob
+          getent group devops_team | grep -q alice
+          stat -c '%a %G' /srv/devops | grep -q '2770 devops_team'
+      - name: Bash automation
+        run: |
+          ./02-bash-automation/backup-with-retention.sh "$PWD/01-linux-administration/sample-logs" /tmp/backups
+          ls /tmp/backups/*.tar.gz
+          ./02-bash-automation/disk-alert.sh 99
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the three Flask images and compare them
+        run: ./04-docker/flask-app/compare-images.sh
+      - name: Hardened image runs as non-root and answers
+        run: |
+          docker run -d --name secure -p 5000:5000 flask-demo:secure
+          for i in $(seq 1 20); do curl -sf localhost:5000/health && break; sleep 1; done
+          test "$(docker exec secure whoami)" = "app"
+          docker rm -f secure
+      - name: Two-tier app, data survives container replacement
+        run: |
+          ./04-docker/two-tier/run.sh up
+          ./04-docker/two-tier/run.sh test
+          ./04-docker/two-tier/run.sh down
+      - name: Three-tier stack with Docker Compose
+        working-directory: 04-docker/three-tier
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+          curl -sf localhost:8080/api/visits
+          curl -sf localhost:8080/api/visits | grep -q '"visits":2'
+      - name: Logs on failure
+        if: failure()
+        working-directory: 04-docker/three-tier
+        run: docker compose logs --no-color
+      - name: Clean up
+        if: always()
+        working-directory: 04-docker/three-tier
+        run: docker compose down -v

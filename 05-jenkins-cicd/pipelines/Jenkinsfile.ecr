@@ -1,0 +1,26 @@
+// Push to Amazon ECR. The Jenkins server uses an IAM role (instance profile) with ECR push rights,
+// so no AWS keys are stored in Jenkins.
+pipeline {
+    agent any
+    environment {
+        AWS_REGION = 'us-east-1'
+        ACCOUNT_ID = credentials('aws-account-id')
+        ECR = "${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        TAG = "${env.BUILD_NUMBER}"
+    }
+    stages {
+        stage('Login to ECR') {
+            steps {
+                sh 'aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR'
+            }
+        }
+        stage('Build and push') {
+            steps {
+                sh '''
+                    docker build -t $ECR/notes-app:$TAG .
+                    docker push $ECR/notes-app:$TAG
+                '''
+            }
+        }
+    }
+}

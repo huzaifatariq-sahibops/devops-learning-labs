@@ -1,0 +1,30 @@
+// Three-tier app: build every service with Docker Compose, push to GHCR, redeploy with Compose.
+pipeline {
+    agent any
+    environment {
+        REGISTRY = 'ghcr.io/myuser'
+        TAG = "${env.BUILD_NUMBER}"
+    }
+    stages {
+        stage('Build') {
+            steps { sh 'docker compose build' }
+        }
+        stage('Push to GHCR') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'ghcr',
+                        usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                    sh '''
+                        echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
+                        for svc in frontend api; do
+                            docker tag three-tier-$svc $REGISTRY/three-tier-$svc:$TAG
+                            docker push $REGISTRY/three-tier-$svc:$TAG
+                        done
+                    '''
+                }
+            }
+        }
+        stage('Deploy') {
+            steps { sh 'docker compose up -d --wait' }
+        }
+    }
+}
