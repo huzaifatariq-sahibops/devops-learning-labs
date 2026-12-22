@@ -9,6 +9,6 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json server.js ./
-USER node
+USER 1000
 EXPOSE 5000
 CMD ["node", "server.js"]
