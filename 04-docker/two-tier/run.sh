@@ -18,14 +18,25 @@ up() {
     twotier-app
 }
 
+wait_healthy() {
+  for _ in $(seq 1 60); do
+    curl -sf localhost:5000/health >/dev/null && return 0
+    sleep 2
+  done
+  echo "App did not become healthy. Logs:" >&2
+  docker logs app >&2
+  docker logs mysql 2>&1 | tail -n 20 >&2
+  return 1
+}
+
 test_app() {
-  for _ in $(seq 1 60); do curl -sf localhost:5000/health >/dev/null && break; sleep 2; done
+  wait_healthy
   curl -sf -X POST localhost:5000/feedback -H 'Content-Type: application/json' -d '{"message":"works"}'
   echo
   docker rm -f app >/dev/null                      # replace the app container...
   docker run -d --name app --network twotier-net -p 5000:5000 \
     -e DB_HOST=mysql -e DB_USER=root -e DB_PASSWORD="$DB_PASSWORD" -e DB_NAME=feedback twotier-app >/dev/null
-  for _ in $(seq 1 30); do curl -sf localhost:5000/health >/dev/null && break; sleep 1; done
+  wait_healthy
   curl -sf localhost:5000/feedback | grep -q works && echo "data kept after replacing the app container"
 }
 
